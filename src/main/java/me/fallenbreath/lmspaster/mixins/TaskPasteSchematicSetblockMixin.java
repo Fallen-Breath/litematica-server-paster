@@ -20,8 +20,11 @@
 
 package me.fallenbreath.lmspaster.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.scheduler.tasks.TaskPasteSchematicSetblock;
+import fi.dy.masa.litematica.world.ChunkSchematic;
 import me.fallenbreath.lmspaster.LitematicaServerPasterMod;
 import me.fallenbreath.lmspaster.network.ClientNetworkHandler;
 import net.minecraft.client.player.LocalPlayer;
@@ -35,7 +38,6 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(TaskPasteSchematicSetblock.class)
@@ -44,17 +46,16 @@ public abstract class TaskPasteSchematicSetblockMixin
 	@Unique
 	private ChunkAccess currentSchematicChunk;
 
-	@ModifyVariable(
+	@ModifyExpressionValue(
 			method = "processBox",
 			at = @At(
-					value = "STORE",
+					value = "INVOKE",
 					target = "Lfi/dy/masa/litematica/world/ChunkProviderSchematic;getChunk(II)Lfi/dy/masa/litematica/world/ChunkSchematic;",
 					remap = false
 			),
-			remap = false,
-			ordinal = 0
+			remap = false
 	)
-	private ChunkAccess recordCurrentSchematicChunk(ChunkAccess chunkSchematic)
+	private ChunkSchematic recordCurrentSchematicChunk(ChunkSchematic chunkSchematic)
 	{
 		this.currentSchematicChunk = chunkSchematic;
 		return chunkSchematic;
@@ -97,25 +98,6 @@ public abstract class TaskPasteSchematicSetblockMixin
 		player.chat(string);
 	}
 
-	@Unique
-	private Entity currentEntity;
-
-	@ModifyVariable(
-			method = "summonEntities",
-			at = @At(
-					value = "STORE",
-					target = "Ljava/util/Iterator;next()Ljava/lang/Object;",
-					remap = false
-			),
-			remap = false,
-			ordinal = 0
-	)
-	private Entity recordCurrentEntity(Entity entity)
-	{
-		this.currentEntity = entity;
-		return entity;
-	}
-
 	@Redirect(
 			method = "summonEntities",
 			at = @At(
@@ -125,19 +107,19 @@ public abstract class TaskPasteSchematicSetblockMixin
 			),
 			remap = false
 	)
-	private void useCustomLongChatPacketToPasteEntityNbtDirectly(LocalPlayer player, String string)
+	private void useCustomLongChatPacketToPasteEntityNbtDirectly(LocalPlayer player, String string, @Local Entity entity)
 	{
 		if (ClientNetworkHandler.isServerPasterAvailable())
 		{
-			if (this.currentEntity != null)
+			if (entity != null)
 			{
-				if (this.currentEntity.getVehicle() != null)
+				if (entity.getVehicle() != null)
 				{
 					// acaciachan: don't paste passenger entities, they are already handled at the bottom-most entity
 					return;
 				}
 
-				CompoundTag tag = this.currentEntity.saveWithoutId(new CompoundTag());
+				CompoundTag tag = entity.saveWithoutId(new CompoundTag());
 
 				// like net.minecraft.client.Keyboard.copyEntity
 				tag.remove("UUIDMost");
@@ -149,7 +131,7 @@ public abstract class TaskPasteSchematicSetblockMixin
 				String command = string + " " + tagString;
 				if (ClientNetworkHandler.canSendCommand(command))
 				{
-					LitematicaServerPasterMod.LOGGER.info("Summoning entity {} with nbt tag", this.currentEntity.getType().getDescription().getString());
+					LitematicaServerPasterMod.LOGGER.info("Summoning entity {} with nbt tag", entity.getType().getDescription().getString());
 					ClientNetworkHandler.sendCommand(command);
 					return;
 				}

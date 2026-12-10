@@ -21,6 +21,8 @@
 package me.fallenbreath.lmspaster.mixins;
 
 import com.google.common.base.Strings;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.scheduler.tasks.TaskPasteSchematicPerChunkCommand;
 import fi.dy.masa.litematica.util.PasteNbtBehavior;
@@ -43,6 +45,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 //#if MC >= 11700
 //$$ import net.minecraft.nbt.NbtUtils;
+//#else
+import fi.dy.masa.litematica.world.ChunkSchematic;
 //#endif
 
 @Mixin(TaskPasteSchematicPerChunkCommand.class)
@@ -58,17 +62,16 @@ public abstract class TaskPasteSchematicSetblockMixin
 	//$$ @Inject(method = "pasteBlock", at = @At("HEAD"), remap = false)
 	//$$ private void recordCurrentSchematicChunk(BlockPos pos, @Coerce ChunkAccess schematicChunk, ChunkAccess clientChunk, CallbackInfo ci)
 	//#else
-	@ModifyVariable(
+	@ModifyExpressionValue(
 			method = "processBox",
 			at = @At(
-					value = "STORE",
-					target = "Lfi/dy/masa/litematica/world/ChunkProviderSchematic;getChunk(II)Lfi/dy/masa/litematica/world/ChunkSchematic;",
+					value = "INVOKE",
+					target = "Lfi/dy/masa/litematica/world/ChunkManagerSchematic;getChunk(II)Lfi/dy/masa/litematica/world/ChunkSchematic;",
 					remap = false
 			),
-			remap = false,
-			ordinal = 0
+			remap = false
 	)
-	private ChunkAccess recordCurrentSchematicChunk(ChunkAccess schematicChunk)
+	private ChunkSchematic recordCurrentSchematicChunk(ChunkSchematic schematicChunk)
 	//#endif
 	{
 		this.currentSchematicChunk = schematicChunk;
@@ -153,42 +156,14 @@ public abstract class TaskPasteSchematicSetblockMixin
 		}
 	}
 
-	@Unique
-	private Entity currentEntity;
-
 	//#if MC >= 11700
-	//$$ @Inject(method = "summonEntity", at = @At("HEAD"), remap = false)
-	//$$ private void recordCurrentEntity(Entity entity, CallbackInfo ci)
-	//#else
-	@ModifyVariable(
-			method = "summonEntities",
-			at = @At(
-					value = "STORE",
-					target = "Ljava/util/Iterator;next()Ljava/lang/Object;",
-					remap = false
-			),
-			remap = false,
-			ordinal = 0
-	)
-	private Entity recordCurrentEntity(Entity entity)
-	//#endif
-	{
-		this.currentEntity = entity;
-		//#if MC < 11700
-		return entity;
-		//#endif
-	}
-
-	//#if MC >= 11700
-	//$$ @ModifyVariable(
+	//$$ @ModifyExpressionValue(
 	//$$ 		method = "summonEntity",
 	//$$ 		at = @At(
-	//$$ 				value = "STORE",
+	//$$ 				value = "INVOKE",
 	//$$ 				target = "Ljava/lang/String;format(Ljava/util/Locale;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
-	//$$ 				ordinal = 0,
 	//$$ 				remap = false
 	//$$ 		),
-	//$$ 		ordinal = 1,
 	//$$ 		remap = false
 	//$$ )
 	//#else
@@ -202,19 +177,26 @@ public abstract class TaskPasteSchematicSetblockMixin
 			remap = false
 	)
 	//#endif
-	private String useCustomLongChatPacketToPasteEntityNbtDirectly(String baseCommand)
+	private String useCustomLongChatPacketToPasteEntityNbtDirectly(
+			String baseCommand,
+			//#if MC >= 11700
+			//$$ @Local(argsOnly = true) Entity entity
+			//#else
+			@Local Entity entity
+			//#endif
+	)
 	{
 		if (ClientNetworkHandler.isServerPasterAvailable())
 		{
-			if (this.currentEntity != null)
+			if (entity != null)
 			{
-				if (this.currentEntity.getVehicle() != null)
+				if (entity.getVehicle() != null)
 				{
 					// acaciachan: don't paste passenger entities, they are already handled at the bottom-most entity
 					return null;
 				}
 
-				CompoundTag tag = this.currentEntity.saveWithoutId(new CompoundTag());
+				CompoundTag tag = entity.saveWithoutId(new CompoundTag());
 
 				// like net.minecraft.client.Keyboard.copyEntity
 				tag.remove("UUID");
@@ -229,7 +211,7 @@ public abstract class TaskPasteSchematicSetblockMixin
 				String command = baseCommand + " " + tagString;
 				if (ClientNetworkHandler.canSendCommand(command))
 				{
-					LitematicaServerPasterMod.LOGGER.info("Summoning entity {} with nbt tag", this.currentEntity.getType().getDescription().getString());
+					LitematicaServerPasterMod.LOGGER.info("Summoning entity {} with nbt tag", entity.getType().getDescription().getString());
 					this.customCommand = command;
 				}
 			}

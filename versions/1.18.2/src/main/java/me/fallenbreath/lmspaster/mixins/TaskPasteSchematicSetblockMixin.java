@@ -20,6 +20,11 @@
 
 package me.fallenbreath.lmspaster.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.scheduler.tasks.TaskPasteSchematicPerChunkBase;
 import fi.dy.masa.litematica.scheduler.tasks.TaskPasteSchematicPerChunkCommand;
@@ -38,7 +43,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -47,10 +51,9 @@ import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Collection;
-import java.util.function.Consumer;
 
 //#if MC >= 1.19.4
-//$$ import com.llamalad7.mixinextras.sugar.Local;
+//$$ import java.util.function.Consumer;
 //#endif
 
 //#if MC >= 12106
@@ -123,17 +126,13 @@ public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematic
 		}
 	}
 
-	@Unique
-	@Nullable
-	private String customCommand = null;
-
 	@Inject(method = "pasteBlock", at = @At("HEAD"), remap = false)
 	private void recordCurrentSchematicChunk(BlockPos pos, LevelChunk schematicChunk, ChunkAccess clientChunk, boolean ignoreLimit, CallbackInfo ci)
 	{
 		this.currentSchematicChunk = schematicChunk;
 	}
 
-	@Inject(
+	@ModifyExpressionValue(
 			method = "queueSetBlockCommand(IIILnet/minecraft/world/level/block/state/BlockState;Ljava/util/function/Consumer;)V",
 			slice = @Slice(
 					from = @At(
@@ -144,17 +143,17 @@ public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematic
 			),
 			at = @At(
 					value = "INVOKE",
-					target = "Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V",
+					target = "Ljava/lang/String;format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
 					remap = false,
 					ordinal = 0
 			)
 	)
-	private void useCustomLongChatPacketToPasteBlockNbtDirectly(int x, int y, int z, BlockState state, Consumer<String> commandHandler, CallbackInfo ci)
+	private String useCustomLongChatPacketToPasteBlockNbtDirectly(String originalCommand, int x, int y, int z, BlockState state)
 	{
 		// only works when PasteNbtBehavior equals NONE
 		if (Configs.Generic.PASTE_NBT_BEHAVIOR.getOptionListValue() != PasteNbtBehavior.NONE)
 		{
-			return;
+			return originalCommand;
 		}
 		if (ClientNetworkHandler.isServerPasterAvailable())
 		{
@@ -177,31 +176,11 @@ public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematic
 				if (ClientNetworkHandler.canSendCommand(command))
 				{
 					LitematicaServerPasterMod.LOGGER.info("Pasting block {} at [{}, {}, {}] with nbt tag", state.getBlock().getName().getString(), x, y, z);
-					this.customCommand = command;
+					return CUSTOM_COMMAND_PREFIX + command;
 				}
 			}
 		}
-	}
-
-	@ModifyArg(
-			method = "queueSetBlockCommand(IIILnet/minecraft/world/level/block/state/BlockState;Ljava/util/function/Consumer;)V",
-			slice = @Slice(
-					from = @At(
-							value = "FIELD",
-							target = "Lfi/dy/masa/litematica/scheduler/tasks/TaskPasteSchematicPerChunkCommand;setBlockCommand:Ljava/lang/String;",
-							remap = false
-					)
-			),
-			at = @At(
-					value = "INVOKE",
-					target = "Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V",
-					ordinal = 0,
-					remap = false
-			)
-	)
-	private Object useCustomLongChatPacketToPasteBlockNbtDirectly_setBlock(Object obj)
-	{
-		return this.useCustomLongChatIfPossible(obj);
+		return originalCommand;
 	}
 
 	//#if MC >= 1.19.4
@@ -248,68 +227,53 @@ public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematic
 			),
 			remap = false
 	)
-	private Object useCustomLongChatPacketToPasteEntityNbtDirectly(Object obj)
+	private Object useCustomLongChatPacketToPasteEntityNbtDirectly(Object obj, @Share("customCommand") LocalRef<String> customCommand)
 	{
-		return this.useCustomLongChatIfPossible(obj);
-	}
-
-	@Unique
-	private Object useCustomLongChatIfPossible(Object obj)
-	{
-		if (this.customCommand != null && obj instanceof String)
+		String command = customCommand.get();
+		if (command != null && obj instanceof String)
 		{
-			obj = CUSTOM_COMMAND_PREFIX + this.customCommand;
-			this.customCommand = null;
+			return CUSTOM_COMMAND_PREFIX + command;
 		}
 		return obj;
 	}
 
-	@Unique
-	private Entity currentEntity;
-	@Unique
-	private boolean cancelThisEntityPaste;
-
-	@Inject(method = "summonEntity", at = @At("HEAD"), remap = false)
-	private void recordCurrentEntity(Entity entity, CallbackInfo ci)
-	{
-		this.currentEntity = entity;
-	}
-
-	@ModifyVariable(
+	@ModifyExpressionValue(
 			method = "summonEntity",
 			at = @At(
-					value = "STORE",
+					value = "INVOKE",
 					target = "Ljava/lang/String;format(Ljava/util/Locale;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
-					ordinal = 0,
 					remap = false
 			),
-			ordinal = 1,
 			remap = false
 	)
-	private String useCustomLongChatPacketToPasteEntityNbtDirectly(String baseCommand)
+	private String useCustomLongChatPacketToPasteEntityNbtDirectly(
+			String baseCommand,
+			@Local(argsOnly = true) Entity entity,
+			@Share("customCommand") LocalRef<String> customCommand,
+			@Share("cancelEntityPaste") LocalBooleanRef cancelEntityPaste
+	)
 	{
-		this.cancelThisEntityPaste = false;
 		if (ClientNetworkHandler.isServerPasterAvailable())
 		{
-			if (this.currentEntity != null)
+			if (entity != null)
 			{
-				if (this.currentEntity.getVehicle() != null)
+				if (entity.getVehicle() != null)
 				{
 					// acaciachan: don't paste passenger entities, they are already handled at the bottom-most entity
-					this.cancelThisEntityPaste = true;
+					cancelEntityPaste.set(true);
 					return baseCommand;
 				}
 
 				//#if MC >= 12106
 				//$$ CompoundTag tag;
-				//$$ try (ProblemReporter.ScopedCollector logging = new ProblemReporter.ScopedCollector(this.currentEntity.problemPath(), LitematicaServerPasterMod.LOGGER))
+				//$$ try (ProblemReporter.ScopedCollector logging = new ProblemReporter.ScopedCollector(entity.problemPath(), LitematicaServerPasterMod.LOGGER))
 				//$$ {
-				//$$     var view = TagValueOutput.createWithContext(logging, this.currentEntity.registryAccess());
-				//$$     this.currentEntity.save(view);
+				//$$     var view = TagValueOutput.createWithContext(logging, entity.registryAccess());
+				//$$     entity.save(view);
 				//$$     tag = view.buildResult();
 				//$$ }
 				//#else
-				CompoundTag tag = this.currentEntity.saveWithoutId(new CompoundTag());
+				CompoundTag tag = entity.saveWithoutId(new CompoundTag());
 				//#endif
 
 				// like net.minecraft.client.Keyboard.copyEntity
@@ -321,8 +285,8 @@ public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematic
 				String command = baseCommand + " " + tagString;
 				if (ClientNetworkHandler.canSendCommand(command))
 				{
-					LitematicaServerPasterMod.LOGGER.info("Summoning entity {} with nbt tag", this.currentEntity.getType().getDescription().getString());
-					this.customCommand = command;
+					LitematicaServerPasterMod.LOGGER.info("Summoning entity {} with nbt tag", entity.getType().getDescription().getString());
+					customCommand.set(command);
 				}
 			}
 		}
@@ -339,9 +303,9 @@ public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematic
 			remap = false,
 			cancellable = true
 	)
-	private void cancelNullCommand(Entity command, CallbackInfo ci)
+	private void cancelNullCommand(CallbackInfo ci, @Share("cancelEntityPaste") LocalBooleanRef cancelEntityPaste)
 	{
-		if (this.cancelThisEntityPaste)
+		if (cancelEntityPaste.get())
 		{
 			ci.cancel();
 		}
