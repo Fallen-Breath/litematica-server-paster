@@ -82,6 +82,9 @@ dependencies {
 
 	def fanetlibMcVer = mcVersion >= 260000 ? '26.1.1' : mcVersion >= 12111 ? '1.21.11' : mcVersion >= 12100 ? '1.21.1' : mcVersion >= 12006 ? '1.20.6' : mcVersion >= 12002 ? '1.20.2': '1.15.2'
 	include(autoImplementation("me.fallenbreath:fanetlib:${project.fanetlib_version}-mc${fanetlibMcVer}"))
+	if (mcVersion < 12005) {
+		include("io.github.llamalad7:mixinextras-fabric:${project.mixinextras_version}")
+	}
 
 	// runtime mods
 	if (mcVersion < 11904) {
