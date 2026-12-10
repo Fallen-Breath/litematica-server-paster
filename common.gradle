@@ -31,6 +31,10 @@ repositories {
 	maven {
 		url = 'https://www.cursemaven.com'
 	}
+	maven {
+		url = 'https://api.modrinth.com/maven'
+		content { includeGroup('maven.modrinth') }
+	}
 }
 
 configurations {
@@ -73,17 +77,8 @@ dependencies {
 	}
 
 	// dependencies
-	def malilibMavenBase = 'fi.dy.masa.malilib'
-	def litematicaMavenBase = 'curse.maven:litematica-308892'
-	if (mcVersion >= 260000) {
-		malilibMavenBase = 'fi.dy.masa.malilib'
-		litematicaMavenBase = "fi.dy.masa.litematica"
-	} else if (mcVersion >= 12103) {
-		malilibMavenBase = 'com.github.sakura-ryoko:malilib'
-		litematicaMavenBase = 'com.github.sakura-ryoko:litematica'
-	}
-	autoImplementation "${malilibMavenBase}:${project.malilib_version}"
-	autoImplementation "${litematicaMavenBase}:${project.litematica_file_id}"
+	autoImplementation project.malilib_version
+	autoImplementation project.litematica_version
 
 	def fanetlibMcVer = mcVersion >= 260000 ? '26.1.1' : mcVersion >= 12111 ? '1.21.11' : mcVersion >= 12100 ? '1.21.1' : mcVersion >= 12006 ? '1.20.6' : mcVersion >= 12002 ? '1.20.2': '1.15.2'
 	include(autoImplementation("me.fallenbreath:fanetlib:${project.fanetlib_version}-mc${fanetlibMcVer}"))
