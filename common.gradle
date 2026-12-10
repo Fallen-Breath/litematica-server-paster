@@ -182,10 +182,11 @@ version = fullProjectVersion
 // if IDEA complains about "Cannot resolve resource filtering of MatchingCopyAction" and you want to know why
 processResources {
 	def modProperties = [
-			"id"                  : project.mod_id,
-			"name"                : project.mod_name,
-			"version"             : fullModVersion,
-			"minecraft_dependency": project.minecraft_dependency,
+			"id"                    : project.mod_id,
+			"name"                  : project.mod_name,
+			"version"               : fullModVersion,
+			"minecraft_dependency"  : project.minecraft_dependency,
+			"litematica_confliction": project.findProperty("litematica_confliction") ?: "<0.0.0-",
 	]
 	inputs.properties(modProperties)
 

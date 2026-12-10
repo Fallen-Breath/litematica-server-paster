@@ -49,6 +49,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Collection;
 import java.util.function.Consumer;
 
+//#if MC >= 1.19.4
+//$$ import com.llamalad7.mixinextras.sugar.Local;
+//#endif
+
 //#if MC >= 12106
 //$$ import net.minecraft.world.level.storage.TagValueOutput;
 //$$ import net.minecraft.util.ProblemReporter;
@@ -58,6 +62,10 @@ import java.util.function.Consumer;
 public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematicPerChunkBase
 {
 	@Shadow(remap = false) @Final protected String setBlockCommand;
+
+	//#if MC >= 1.19.4
+	//$$ @Shadow(remap = false) protected int sentSetblockCommands;
+	//#endif
 
 	@Unique
 	private ChunkAccess currentSchematicChunk;
@@ -195,6 +203,40 @@ public abstract class TaskPasteSchematicSetblockMixin extends TaskPasteSchematic
 	{
 		return this.useCustomLongChatIfPossible(obj);
 	}
+
+	//#if MC >= 1.19.4
+	//$$ @Inject(
+	//$$ 		method = "specialPasteSignBlock",
+	//$$ 		at = @At(
+	//$$ 				value = "INVOKE",
+	//$$ 				target = "Ljava/lang/String;length()I",
+	//$$ 				ordinal = 0
+	//$$ 		),
+	//$$ 		cancellable = true,
+	//$$ 		remap = false
+	//$$ )
+	//$$ private void queueSignPasteCommand(
+	//$$ 		CallbackInfo ci,
+	//$$ 		@Local(argsOnly = true) Consumer<String> commandHandler,
+	//$$ 		@Local(name = "cmd") String command
+	//$$ )
+	//$$ {
+	//$$ 	if (Configs.Generic.PASTE_NBT_BEHAVIOR.getOptionListValue() != PasteNbtBehavior.NONE)
+	//$$ 	{
+	//$$ 		return;
+	//$$ 	}
+	//$$ 	if (ClientNetworkHandler.isServerPasterAvailable())
+	//$$ 	{
+	//$$ 		String networkCommand = command.startsWith("/") ? command : "/" + command;
+	//$$ 		if (ClientNetworkHandler.canSendCommand(networkCommand))
+	//$$ 		{
+	//$$ 			commandHandler.accept(CUSTOM_COMMAND_PREFIX + networkCommand);
+	//$$ 			++this.sentSetblockCommands;
+	//$$ 			ci.cancel();
+	//$$ 		}
+	//$$ 	}
+	//$$ }
+	//#endif
 
 	@ModifyArg(
 			method = "summonEntity",

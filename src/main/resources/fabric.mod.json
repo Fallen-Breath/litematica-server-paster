@@ -26,9 +26,13 @@
     "lmspaster.mixins.json"
   ],
 
+  "breaks": {
+    "litematica": "${litematica_confliction}"
+  },
   "depends": {
     "fabricloader": ">=0.7.1",
     "minecraft": "${minecraft_dependency}",
-    "fanetlib": ">=0.2.0"
+    "fanetlib": ">=0.2.0",
+    "mixinextras": ">=0.2.0"
   }
 }
